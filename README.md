@@ -8,7 +8,7 @@ no umbrella module.
 |---|---|---|
 | [`graceful`](graceful) | `github.com/LiquidCats/libraries/graceful` | Run HTTP/gRPC servers, cron, tickers and channel workers under one context, shut them all down on signal. |
 | [`workers`](workers) | `github.com/LiquidCats/libraries/workers` | Generic autoscaling worker pool. |
-| [`observer`](observer) | `github.com/LiquidCats/libraries/observer` | Event subject/observer fan-out with a fixed worker count. |
+| [`observer`](observer) | `github.com/LiquidCats/libraries/observer/v2` | Event subject/observer fan-out with a fixed worker count. |
 | [`jsonrpc`](jsonrpc) | `github.com/LiquidCats/libraries/jsonrpc/v2` | Generic JSON-RPC 2.0 client over a tuned `http.Client`. |
 | [`db`](db) | `github.com/LiquidCats/libraries/db/v2` | Postgres and sqlite transaction managers and `io/fs` migration runners. |
 | [`cfg`](cfg) | `github.com/LiquidCats/libraries/cfg` | Load a config struct from env vars (`envconfig`) and an optional YAML file. |
@@ -89,17 +89,20 @@ and friends rather than panicking. `ActiveWorkers`, `BusyWorkers` and
 
 ## observer
 
+`go get github.com/LiquidCats/libraries/observer/v2`
+
 ```go
-subject := observer.NewSubject(4)
-subject.Register("block.new", indexer)
+subject, err := observer.NewSubject[Block](4)
+subject.Register("block.new", indexer) // indexer implements observer.Observer[Block]
 go subject.Run(ctx)
 
-subject.Notify(&observer.Event{Name: "block.new", Data: block})
+err = subject.Notify(ctx, "block.new", block)
 ```
 
 `Register` is safe to call while running. `Notify` blocks until a worker picks
 the event up — the channel is unbuffered, so a slow observer applies
-backpressure to the producer.
+backpressure to the producer. Once `Run` has returned, `Notify` fails with
+`ErrSubjectClosed`.
 
 ## jsonrpc
 

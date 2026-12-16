@@ -3,189 +3,150 @@ package observer_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 	"testing"
-	"time"
+	"testing/synctest"
 
-	"github.com/LiquidCats/libraries/observer"
+	"github.com/LiquidCats/libraries/observer/v2"
 )
 
-type fakeObserver struct {
-	mu          sync.Mutex
-	data        []any
-	wg          *sync.WaitGroup
-	returnError bool
+var errUpdate = errors.New("update error")
+
+type fakeObserver[T any] struct {
+	mu   sync.Mutex
+	data []T
+	err  error
 }
 
-func (f *fakeObserver) Update(_ context.Context, data any) error {
+func (f *fakeObserver[T]) Update(_ context.Context, data T) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.data = append(f.data, data)
-	if f.wg != nil {
-		f.wg.Done()
-	}
-	if f.returnError {
-		return errors.New("update error")
-	}
-	return nil
+
+	return f.err
 }
 
-// TestSubjectNotifySingleObserver verifies that a single observer receives the notification.
-func TestSubjectNotifySingleObserver(t *testing.T) {
-	subj := observer.NewSubject(1)
-	eventName := observer.EventName("test")
+func (f *fakeObserver[T]) received() []T {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 
-	wg := &sync.WaitGroup{}
-	wg.Add(1)
-	fo := &fakeObserver{wg: wg}
-	subj.Register(eventName, fo)
-
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-
-	done := make(chan struct{})
-	var runErr error
-	go func() {
-		runErr = subj.Run(ctx)
-		close(done)
-	}()
-
-	// Allow workers to start
-	time.Sleep(100 * time.Millisecond)
-
-	subj.Notify(&observer.Event{
-		Name: eventName,
-		Data: "hello",
-	})
-
-	waitCh := make(chan struct{})
-	go func() {
-		wg.Wait()
-		close(waitCh)
-	}()
-
-	select {
-	case <-waitCh:
-		// success
-	case <-time.After(1 * time.Second):
-		t.Fatal("Observer did not update in time")
-	}
-
-	cancel()
-	<-done
-
-	fo.mu.Lock()
-	defer fo.mu.Unlock()
-	if len(fo.data) != 1 || fo.data[0] != "hello" {
-		t.Fatalf("Expected observer data [hello], got %v", fo.data)
-	}
-
-	if runErr != nil && !errors.Is(runErr, context.Canceled) {
-		t.Fatalf("Unexpected error from Run: %v", runErr)
-	}
+	return slices.Clone(f.data)
 }
 
-// TestSubjectNotifyMultipleObservers verifies that multiple observers registered for the same event are all notified.
-func TestSubjectNotifyMultipleObservers(t *testing.T) {
-	subj := observer.NewSubject(2)
-	eventName := observer.EventName("multi")
+func newSubject[T any](t *testing.T, workersCount int) *observer.Subject[T] {
+	t.Helper()
 
-	count := 3
-	wg := &sync.WaitGroup{}
-	wg.Add(count)
-	observers := make([]*fakeObserver, count)
-	for i := range count {
-		fo := &fakeObserver{wg: wg}
-		observers[i] = fo
-		subj.Register(eventName, fo)
+	subj, err := observer.NewSubject[T](workersCount)
+	if err != nil {
+		t.Fatalf("NewSubject: %v", err)
 	}
 
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	return subj
+}
 
-	done := make(chan struct{})
-	go func() {
-		_ = subj.Run(ctx)
-		close(done)
-	}()
+// start runs subj in the background; the channel yields what Run returned.
+func start[T any](t *testing.T, subj *observer.Subject[T]) (context.CancelFunc, <-chan error) {
+	t.Helper()
 
-	time.Sleep(100 * time.Millisecond)
-	subj.Notify(&observer.Event{
-		Name: eventName,
-		Data: 42,
-	})
+	ctx, cancel := context.WithCancel(t.Context())
+	runErr := make(chan error, 1)
 
-	waitCh := make(chan struct{})
-	go func() {
-		wg.Wait()
-		close(waitCh)
-	}()
+	go func() { runErr <- subj.Run(ctx) }()
 
-	select {
-	case <-waitCh:
-		// success
-	case <-time.After(1 * time.Second):
-		t.Fatal("Not all observers updated in time")
-	}
+	return cancel, runErr
+}
 
-	cancel()
-	<-done
+func TestNotifySingleObserver(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		subj := newSubject[string](t, 1)
+		fo := &fakeObserver[string]{}
+		subj.Register("test", fo)
+		cancel, runErr := start(t, subj)
 
-	for i, fo := range observers {
-		fo.mu.Lock()
-		if len(fo.data) != 1 || fo.data[0] != 42 {
-			t.Errorf("Observer %d expected data [42], got %v", i, fo.data)
+		if err := subj.Notify(t.Context(), "test", "hello"); err != nil {
+			t.Fatalf("Notify: %v", err)
 		}
-		fo.mu.Unlock()
+
+		synctest.Wait()
+
+		if got := fo.received(); !slices.Equal(got, []string{"hello"}) {
+			t.Fatalf("observer got %v, want [hello]", got)
+		}
+
+		cancel()
+
+		if err := <-runErr; !errors.Is(err, context.Canceled) {
+			t.Fatalf("Run returned %v, want context.Canceled", err)
+		}
+	})
+}
+
+func TestNotifyMultipleObservers(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		subj := newSubject[int](t, 2)
+		observers := make([]*fakeObserver[int], 3)
+
+		for i := range observers {
+			observers[i] = &fakeObserver[int]{}
+			subj.Register("multi", observers[i])
+		}
+
+		cancel, runErr := start(t, subj)
+
+		if err := subj.Notify(t.Context(), "multi", 42); err != nil {
+			t.Fatalf("Notify: %v", err)
+		}
+
+		synctest.Wait()
+
+		for i, fo := range observers {
+			if got := fo.received(); !slices.Equal(got, []int{42}) {
+				t.Errorf("observer %d got %v, want [42]", i, got)
+			}
+		}
+
+		cancel()
+		<-runErr
+	})
+}
+
+func TestObserverErrorStopsRun(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		subj := newSubject[string](t, 1)
+		subj.Register("error", &fakeObserver[string]{err: errUpdate})
+		cancel, runErr := start(t, subj)
+		defer cancel()
+
+		if err := subj.Notify(t.Context(), "error", "data"); err != nil {
+			t.Fatalf("Notify: %v", err)
+		}
+
+		if err := <-runErr; !errors.Is(err, errUpdate) {
+			t.Fatalf("Run returned %v, want %v", err, errUpdate)
+		}
+
+		// Used to panic with "send on closed channel".
+		if err := subj.Notify(t.Context(), "error", "again"); !errors.Is(err, observer.ErrSubjectClosed) {
+			t.Fatalf("Notify after Run returned %v, want %v", err, observer.ErrSubjectClosed)
+		}
+	})
+}
+
+func TestNotifyHonoursContext(t *testing.T) {
+	subj := newSubject[int](t, 1)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	if err := subj.Notify(ctx, "nobody.running", 1); !errors.Is(err, context.Canceled) {
+		t.Fatalf("Notify returned %v, want context.Canceled", err)
 	}
 }
 
-// TestObserverUpdateError verifies that if an observer returns an error, Run returns that error.
-func TestObserverUpdateError(t *testing.T) {
-	subj := observer.NewSubject(1)
-	eventName := observer.EventName("error")
-
-	wg := &sync.WaitGroup{}
-	wg.Add(1)
-	fo := &fakeObserver{
-		wg:          wg,
-		returnError: true,
-	}
-	subj.Register(eventName, fo)
-
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-
-	done := make(chan struct{})
-	var runErr error
-	go func() {
-		runErr = subj.Run(ctx)
-		close(done)
-	}()
-
-	time.Sleep(100 * time.Millisecond)
-	subj.Notify(&observer.Event{
-		Name: eventName,
-		Data: "error data",
-	})
-
-	waitCh := make(chan struct{})
-	go func() {
-		wg.Wait()
-		close(waitCh)
-	}()
-
-	select {
-	case <-waitCh:
-		// success
-	case <-time.After(1 * time.Second):
-		t.Fatal("Observer update error not received in time")
-	}
-
-	cancel()
-	<-done
-
-	if runErr == nil {
-		t.Fatal("Expected error from Run due to update error, got nil")
+func TestNewSubjectInvalidWorkersCount(t *testing.T) {
+	for _, n := range []int{0, -1} {
+		if _, err := observer.NewSubject[int](n); !errors.Is(err, observer.ErrInvalidWorkersCount) {
+			t.Errorf("NewSubject(%d) returned %v, want %v", n, err, observer.ErrInvalidWorkersCount)
+		}
 	}
 }

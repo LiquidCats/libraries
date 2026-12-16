@@ -29,6 +29,8 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: ${{ matrix.go }}
+          # Without this, setup-go takes the runner's cached patch (may be older than a module's `go` directive).
+          check-latest: true
           # go.* not go.sum — evm-lib and utxo-lib have no deps, so no go.sum to match
           cache-dependency-path: ${{ matrix.module }}/go.*
 

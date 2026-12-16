@@ -57,6 +57,6 @@ jobs:
         uses: golangci/golangci-lint-action@v9
         with:
           working-directory: ${{ matrix.module }}
-          version: v2.13.2
+          version: v2.16.0
           # single shared config at the repo root; ./ would resolve inside the module dir
           args: "--config=${{ github.workspace }}/.golangci.yaml"

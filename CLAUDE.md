@@ -26,7 +26,7 @@ Consequences:
 ## Checks
 
 Use the root `Makefile`. It runs everything in pinned containers
-(`golang:1.27-bookworm`, `golangci/golangci-lint:v2.13.2`), loops over every
+(`golang:1.27-bookworm`, `golangci/golangci-lint:v2.16.0`), loops over every
 module, and passes the shared root `.golangci.yaml` explicitly — module dirs
 have no config of their own, so a bare `golangci-lint run` inside one would
 silently fall back to defaults.

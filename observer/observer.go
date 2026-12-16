@@ -9,55 +9,51 @@ import (
 
 type EventName string
 
-type Event struct {
-	Name EventName
-	Data any
+type Observer[T any] interface {
+	Update(ctx context.Context, data T) error
 }
 
-type Observer interface {
-	Update(ctx context.Context, data any) error
+type event[T any] struct {
+	name EventName
+	data T
 }
 
-type Subject struct {
-	eventCh      chan *Event
+type Subject[T any] struct {
+	eventCh      chan event[T]
+	done         chan struct{}
 	workersCount int
-	workers      map[EventName][]Observer
+	observers    map[EventName][]Observer[T]
 	mu           sync.RWMutex
 }
 
-func NewSubject(workersCount int) *Subject {
-	return &Subject{
-		eventCh:      make(chan *Event),
-		workers:      make(map[EventName][]Observer),
-		workersCount: workersCount,
+func NewSubject[T any](workersCount int) (*Subject[T], error) {
+	if workersCount < 1 {
+		return nil, ErrInvalidWorkersCount
 	}
+
+	return &Subject[T]{
+		eventCh:      make(chan event[T]),
+		done:         make(chan struct{}),
+		observers:    make(map[EventName][]Observer[T]),
+		workersCount: workersCount,
+	}, nil
 }
 
-func (o *Subject) worker(ctx context.Context) error {
+func (s *Subject[T]) worker(ctx context.Context) error {
 	for {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
-		case event, ok := <-o.eventCh:
-			if !ok {
-				return nil // channel closed
-			}
-
-			o.mu.RLock()
-			handlers, exists := o.workers[event.Name]
-			o.mu.RUnlock()
-
-			if !exists || len(handlers) == 0 {
-				continue
-			}
+		case ev := <-s.eventCh:
+			s.mu.RLock()
+			observers := s.observers[ev.name]
+			s.mu.RUnlock()
 
 			group, groupCtx := errgroup.WithContext(ctx)
 
-			for _, h := range handlers {
-				handler := h
-
+			for _, o := range observers {
 				group.Go(func() error {
-					return handler.Update(groupCtx, event.Data)
+					return o.Update(groupCtx, ev.data)
 				})
 			}
 
@@ -68,30 +64,36 @@ func (o *Subject) worker(ctx context.Context) error {
 	}
 }
 
-func (o *Subject) Run(ctx context.Context) error {
-	defer close(o.eventCh)
+// Run must be called once. When it returns, Notify fails with ErrSubjectClosed.
+func (s *Subject[T]) Run(ctx context.Context) error {
+	defer close(s.done)
 
 	group, ctx := errgroup.WithContext(ctx)
 
-	for range o.workersCount {
+	for range s.workersCount {
 		group.Go(func() error {
-			return o.worker(ctx)
+			return s.worker(ctx)
 		})
 	}
 
 	return group.Wait()
 }
 
-func (o *Subject) Register(event EventName, observer Observer) {
-	o.mu.Lock()
-	defer o.mu.Unlock()
-	if _, ok := o.workers[event]; !ok {
-		o.workers[event] = []Observer{}
-	}
+func (s *Subject[T]) Register(name EventName, o Observer[T]) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 
-	o.workers[event] = append(o.workers[event], observer)
+	s.observers[name] = append(s.observers[name], o)
 }
 
-func (o *Subject) Notify(event *Event) {
-	o.eventCh <- event
+// Notify blocks until a worker picks the event up, ctx ends, or Run has returned.
+func (s *Subject[T]) Notify(ctx context.Context, name EventName, data T) error {
+	select {
+	case s.eventCh <- event[T]{name: name, data: data}:
+		return nil
+	case <-s.done:
+		return ErrSubjectClosed
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }

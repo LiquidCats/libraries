@@ -16,7 +16,7 @@ Consequences:
 - Modules do not import each other. Keep it that way unless asked — a
   cross-module import means the consumer needs a `require` plus a released tag
   of the dependency, which is why they are separate modules.
-- Every module is on `go 1.27.0`. They are pinned per module rather than
+- Every module is on `go 1.27.0` except `observer` (`go 1.27.5`). They are pinned per module rather than
   centrally, so a bump means editing all eight `go.mod` files (`make tidy`
   afterwards) — and raising any of them past `GO_IMAGE` in the Makefile breaks
   every target until that is bumped too.
@@ -26,7 +26,7 @@ Consequences:
 ## Checks
 
 Use the root `Makefile`. It runs everything in pinned containers
-(`golang:1.27-bookworm`, `golangci/golangci-lint:v2.13.2`), loops over every
+(`golang:1.27-bookworm`, `golangci/golangci-lint:v2.16.0`), loops over every
 module, and passes the shared root `.golangci.yaml` explicitly — module dirs
 have no config of their own, so a bare `golangci-lint run` inside one would
 silently fall back to defaults.

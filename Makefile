@@ -6,7 +6,7 @@ MODULES ?= $(patsubst %/go.mod,%,$(wildcard */go.mod))
 # Pinned: an unpinned toolchain silently changes what CI accepts.
 # GO_IMAGE must be >= the highest `go` directive across the modules.
 GO_IMAGE   ?= golang:1.27-bookworm
-LINT_IMAGE ?= golangci/golangci-lint:v2.13.2
+LINT_IMAGE ?= golangci/golangci-lint:v2.16.0
 DOCKER     ?= docker
 
 # Caches live in their own host-owned dirs rather than the host GOPATH: a named

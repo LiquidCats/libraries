@@ -5,9 +5,9 @@ what each library does and how it is used.
 
 ## Layout
 
-Eight independent Go modules, one per directory — `cfg`, `db`, `evm-lib`,
-`graceful`, `jsonrpc`, `observer`, `utxo-lib`, `workers`. There is no root module and no
-`go.work` (it is gitignored on purpose).
+Nine independent Go modules, one per directory — `cfg`, `db`, `evm-lib`,
+`graceful`, `jsonrpc`, `observer`, `sqlcx`, `utxo-lib`, `workers`. There is no root
+module and no `go.work` (it is gitignored on purpose).
 
 Consequences:
 
@@ -17,7 +17,7 @@ Consequences:
   cross-module import means the consumer needs a `require` plus a released tag
   of the dependency, which is why they are separate modules.
 - Every module is on `go 1.27.0` except `observer` (`go 1.27.5`). They are pinned per module rather than
-  centrally, so a bump means editing all eight `go.mod` files (`make tidy`
+  centrally, so a bump means editing all nine `go.mod` files (`make tidy`
   afterwards) — and raising any of them past `GO_IMAGE` in the Makefile breaks
   every target until that is bumped too.
 - Releases are tagged `<module>/vX.Y.Z`. A bare `vX.Y.Z` tag does not publish
@@ -87,7 +87,7 @@ pair, or that job fails outright instead of being skipped.
   Do not panic on bad configuration.
 - `graceful` wraps errors with `rotisserie/eris` and logs via `rs/zerolog`;
   `workers` and `observer` use stdlib `errors` and no logger; `db` uses
-  `fmt.Errorf` with `%w`. Match the module you are editing instead of unifying
+  `fmt.Errorf` with `%w`; `sqlcx` uses `eris` and no logger. Match the module you are editing instead of unifying
   them.
 - `db` stores the transaction (`pgx.Tx` or `*sql.Tx`) on the context. Type
   assertions pulling it back out must use the comma-ok form and return

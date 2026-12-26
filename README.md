@@ -10,7 +10,7 @@ no umbrella module.
 | [`workers`](workers) | `github.com/LiquidCats/libraries/workers` | Generic autoscaling worker pool. |
 | [`observer`](observer) | `github.com/LiquidCats/libraries/observer/v2` | Event subject/observer fan-out with a fixed worker count. |
 | [`jsonrpc`](jsonrpc) | `github.com/LiquidCats/libraries/jsonrpc/v2` | Generic JSON-RPC 2.0 client over a tuned `http.Client`. |
-| [`db`](db) | `github.com/LiquidCats/libraries/db/v2` | Postgres and sqlite transaction managers and `io/fs` migration runners. |
+| [`db`](db) | `github.com/LiquidCats/libraries/db/v3` | Postgres and sqlite transaction managers and `io/fs` migration runners. |
 | [`sqlcx`](sqlcx) | `github.com/LiquidCats/libraries/sqlcx` | Run sqlc queries in a transaction, one manager type for pgx and `database/sql`. |
 | [`cfg`](cfg) | `github.com/LiquidCats/libraries/cfg` | Load a config struct from env vars (`envconfig`) and an optional YAML file. |
 | [`evm-lib`](evm-lib) | `github.com/LiquidCats/libraries/evm-lib` | Decode EVM transaction calldata into value transfers, no ABI or node required. |
@@ -180,7 +180,7 @@ params.IsBech32SegwitPrefix("bc1")
 
 ## db
 
-`go get github.com/LiquidCats/libraries/db/v2`
+`go get github.com/LiquidCats/libraries/db/v3`
 
 Two independent driver packages, `postgres` (on `pgx`) and `sqlite` (on
 `database/sql` + `modernc.org/sqlite`), each shipping a `TxManager` and a

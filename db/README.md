@@ -23,9 +23,10 @@ Two independent driver packages, `postgres` (on `pgx`) and `sqlite` (on
 
 ## Transactions
 
-`TxManager` carries a transaction on the context; `QueriesTxManager[T]` wraps a
-generated `Queries` type so a callback runs against the transaction and is
-rolled back on any error.
+`TxManager` keeps a transaction in the context. `Begin` returns that context, and
+you give it to `Commit` or `Rollback`. `TxManager` has no method to get the
+transaction, so you cannot run queries in it. To run sqlc queries in a
+transaction, use [`sqlcx`](../sqlcx/README.md) with the connection from `Connect`.
 
 ```go
 pool, err := postgres.Connect(ctx,
@@ -36,16 +37,18 @@ pool, err := postgres.Connect(ctx,
 	postgres.WithPassword("secret"),
 )
 
-mgr := postgres.NewQueriesTxManager(postgres.NewTxManager(pool), sqlcQueries)
+mgr := postgres.NewTxManager(pool)
 
-err = mgr.Transactional(ctx, func(txCtx context.Context) error {
-	q := mgr.GetQueries(txCtx) // transaction-scoped
-	return q.InsertThing(txCtx, thing)
-}, postgres.WithIsoLevel(pgx.Serializable))
+txCtx, err := mgr.Begin(ctx, postgres.WithIsoLevel(pgx.Serializable))
+if err != nil {
+	return err
+}
+
+err = mgr.Commit(txCtx) // or mgr.Rollback(txCtx)
 ```
 
-`Commit`, `Rollback` and `Transactional` return `ErrNoTransaction` if the
-context did not come from `Begin`.
+`Commit` and `Rollback` return `ErrNoTransaction` if the context did not come
+from `Begin`.
 
 ## Migrations
 

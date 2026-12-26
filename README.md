@@ -11,6 +11,7 @@ no umbrella module.
 | [`observer`](observer) | `github.com/LiquidCats/libraries/observer/v2` | Event subject/observer fan-out with a fixed worker count. |
 | [`jsonrpc`](jsonrpc) | `github.com/LiquidCats/libraries/jsonrpc/v2` | Generic JSON-RPC 2.0 client over a tuned `http.Client`. |
 | [`db`](db) | `github.com/LiquidCats/libraries/db/v2` | Postgres and sqlite transaction managers and `io/fs` migration runners. |
+| [`sqlcx`](sqlcx) | `github.com/LiquidCats/libraries/sqlcx` | Run sqlc queries in a transaction, one manager type for pgx and `database/sql`. |
 | [`cfg`](cfg) | `github.com/LiquidCats/libraries/cfg` | Load a config struct from env vars (`envconfig`) and an optional YAML file. |
 | [`evm-lib`](evm-lib) | `github.com/LiquidCats/libraries/evm-lib` | Decode EVM transaction calldata into value transfers, no ABI or node required. |
 | [`utxo-lib`](utxo-lib) | `github.com/LiquidCats/libraries/utxo-lib` | Bitcoin network parameters (magic bytes, address prefixes). |
@@ -191,9 +192,10 @@ have different signatures.
 postgres (plus `WithDisableSSL`); `WithDatabase`, `WithMaxOpenConns`, `WithMaxIdleConns`,
 `WithConnMaxIdleTime`, `WithConnMaxLifetime` for sqlite.
 
-`TxManager` carries a transaction on the context; `QueriesTxManager[T]` wraps a
-generated `Queries` type so a callback runs against the transaction and is
-rolled back on any error.
+`TxManager` keeps a transaction in the context. `Begin` returns that context, and
+you give it to `Commit` or `Rollback`. `TxManager` has no method to get the
+transaction, so you cannot run queries in it. To run sqlc queries in a
+transaction, use [`sqlcx`](#sqlcx) with the connection from `Connect`.
 
 ```go
 pool, err := postgres.Connect(ctx,
@@ -203,16 +205,18 @@ pool, err := postgres.Connect(ctx,
     postgres.WithPassword("secret"),
 )
 
-mgr := postgres.NewQueriesTxManager(postgres.NewTxManager(pool), sqlcQueries)
+mgr := postgres.NewTxManager(pool)
 
-err = mgr.Transactional(ctx, func(txCtx context.Context) error {
-    q := mgr.GetQueries(txCtx)  // transaction-scoped
-    return q.InsertThing(txCtx, thing)
-}, postgres.WithIsoLevel(pgx.Serializable))
+txCtx, err := mgr.Begin(ctx, postgres.WithIsoLevel(pgx.Serializable))
+if err != nil {
+    return err
+}
+
+err = mgr.Commit(txCtx) // or mgr.Rollback(txCtx)
 ```
 
-`Commit`, `Rollback` and `Transactional` return `ErrNoTransaction` if the
-context did not come from `Begin`. Migrations run from an `fs.FS` rooted at the
+`Commit` and `Rollback` return `ErrNoTransaction` if the context did not come
+from `Begin`. Migrations run from an `fs.FS` rooted at the
 migration files themselves — `fs.Sub` a `migrations/` directory, `MigrateUp`
 does not do that for you:
 
@@ -248,6 +252,28 @@ conn, err := sqlite.Connect(ctx, sqlite.WithDatabase(
 `:memory:` databases are per connection, so concurrent access needs
 `WithMaxOpenConns(1)` (the default) or the writer's changes won't be visible
 to other pooled connections.
+
+## sqlcx
+
+`go get github.com/LiquidCats/libraries/sqlcx`
+
+`sqlcx` runs sqlc queries in a database transaction. If the callback returns
+`nil`, the manager does a commit. If the callback returns an error or panics,
+the manager does a rollback.
+
+```go
+mgr := sqlcx.NewPgxTxManager(pool, orders.New(pool)) // orders is a sqlc package
+
+err := mgr.Transactional(ctx, func(ctx context.Context, q *orders.Queries) error {
+    return q.InsertOrder(ctx, order)
+})
+```
+
+For a `*sql.DB`, use `NewSQLTxManager`. The default isolation level is
+serializable, and you can change it for each call.
+
+See [`sqlcx/README.md`](sqlcx/README.md) for isolation levels, serialization
+errors, nested calls, and mocks.
 
 ## Development
 

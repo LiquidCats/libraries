@@ -9,10 +9,7 @@ import (
 
 type managerCtxKey string
 
-const (
-	txCtxValue      managerCtxKey = "tx-manager:transaction"
-	queriesCtxValue managerCtxKey = "tx-manager:queries"
-)
+const txCtxValue managerCtxKey = "tx-manager:transaction"
 
 // ErrNoTransaction is returned when a context did not come from Begin.
 var ErrNoTransaction = errors.New("no transaction in context")
@@ -29,10 +26,6 @@ func WithReadOnly() TxOption {
 
 type TxManager struct {
 	conn *sql.DB
-}
-
-type Queries[T any] interface {
-	WithTx(tx *sql.Tx) *T
 }
 
 func NewTxManager(conn *sql.DB) *TxManager {
@@ -82,64 +75,6 @@ func (m *TxManager) Rollback(ctx context.Context) error {
 
 	if err := tx.Rollback(); err != nil {
 		return fmt.Errorf("rollback tx: %w", err)
-	}
-
-	return nil
-}
-
-type QueriesTxManager[T any] struct {
-	queries Queries[T]
-	manager *TxManager
-}
-
-func NewQueriesTxManager[T any](manager *TxManager, queries Queries[T]) *QueriesTxManager[T] {
-	return &QueriesTxManager[T]{
-		manager: manager,
-		queries: queries,
-	}
-}
-
-type TxCallback func(ctx context.Context) error
-
-func (m *QueriesTxManager[T]) Transactional(ctx context.Context, callback TxCallback, opts ...TxOption) error {
-	txCtx, err := m.manager.Begin(ctx, opts...)
-	if err != nil {
-		return fmt.Errorf("begin query tx: %w", err)
-	}
-
-	tx, ok := txCtx.Value(txCtxValue).(*sql.Tx)
-	if !ok {
-		return ErrNoTransaction
-	}
-
-	txQueries := m.queries.WithTx(tx)
-
-	txCtx = context.WithValue(txCtx, queriesCtxValue, txQueries)
-
-	if cbErr := callback(txCtx); cbErr != nil {
-		if rbErr := m.manager.Rollback(txCtx); rbErr != nil {
-			return fmt.Errorf("rollback query tx: %w (callback: %w)", rbErr, cbErr)
-		}
-		return fmt.Errorf("query tx callback: %w", cbErr)
-	}
-
-	if err = m.manager.Commit(txCtx); err != nil {
-		return fmt.Errorf("commit query tx: %w", err)
-	}
-
-	return nil
-}
-
-// GetQueries returns the transaction-scoped queries stored by Transactional,
-// falling back to the manager's own queries outside a transaction. It returns
-// nil when neither is a *T.
-func (m *QueriesTxManager[T]) GetQueries(ctx context.Context) *T {
-	if queries, ok := ctx.Value(queriesCtxValue).(*T); ok && queries != nil {
-		return queries
-	}
-
-	if queries, ok := any(m.queries).(*T); ok {
-		return queries
 	}
 
 	return nil

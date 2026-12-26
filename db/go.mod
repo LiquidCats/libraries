@@ -1,4 +1,4 @@
-module github.com/LiquidCats/libraries/db/v2
+module github.com/LiquidCats/libraries/db/v3
 
 go 1.27.0
 

@@ -3,7 +3,7 @@
 Postgres and SQLite transaction managers plus `io/fs` migration runners.
 
 ```sh
-go get github.com/LiquidCats/libraries/db/v2
+go get github.com/LiquidCats/libraries/db/v3
 ```
 
 Two independent driver packages, `postgres` (on `pgx`) and `sqlite` (on

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/LiquidCats/libraries/db/v2/sqlite"
+	"github.com/LiquidCats/libraries/db/v3/sqlite"
 )
 
 func TestNoTransactionInContext(t *testing.T) {

@@ -5,8 +5,8 @@ what each library does and how it is used.
 
 ## Layout
 
-Nine independent Go modules, one per directory — `cfg`, `db`, `evm-lib`,
-`graceful`, `jsonrpc`, `observer`, `sqlcx`, `utxo-lib`, `workers`. There is no root
+Eight independent Go modules, one per directory — `cfg`, `db`, `evm-lib`,
+`graceful`, `jsonrpc`, `observer`, `utxo-lib`, `workers`. There is no root
 module and no `go.work` (it is gitignored on purpose).
 
 Consequences:
@@ -17,7 +17,7 @@ Consequences:
   cross-module import means the consumer needs a `require` plus a released tag
   of the dependency, which is why they are separate modules.
 - Every module is on `go 1.27.0` except `observer` (`go 1.27.5`). They are pinned per module rather than
-  centrally, so a bump means editing all nine `go.mod` files (`make tidy`
+  centrally, so a bump means editing all eight `go.mod` files (`make tidy`
   afterwards) — and raising any of them past `GO_IMAGE` in the Makefile breaks
   every target until that is bumped too.
 - Releases are tagged `<module>/vX.Y.Z`. A bare `vX.Y.Z` tag does not publish
@@ -62,9 +62,10 @@ Things worth knowing before debugging a failure:
 Both targets must be clean — they are the two CI steps. `graceful` and `workers` tests
 exercise real timing and take ~7s and ~15s; that is normal, not a hang.
 `evm-lib` and `utxo-lib` currently have no tests, so `go test` only builds and
-vets them. `db` has sqlite-backed tests (pure Go, run against `:memory:`); the
-pgx-specific postgres package stays build-and-vet only — it would need a
-container, and `make test` runs `--network=none`.
+vets them. `db` has sqlite-backed tests (pure Go, run against `:memory:`). In the postgres
+package, only `SqlcTxManager` has tests. They use a fake server on loopback that
+records statements, because a real Postgres would need a container and `make
+test` runs `--network=none`.
 
 CI is `.github/workflows/ci.yml`, two jobs: `test` runs each module against
 every Go version in `matrix.go` (currently just 1.27), and `lint` runs once per
@@ -87,8 +88,8 @@ pair, or that job fails outright instead of being skipped.
   Do not panic on bad configuration.
 - `graceful` wraps errors with `rotisserie/eris` and logs via `rs/zerolog`;
   `workers` and `observer` use stdlib `errors` and no logger; `db` uses
-  `fmt.Errorf` with `%w`; `sqlcx` uses `eris` and no logger. Match the module you are editing instead of unifying
-  them.
+  `fmt.Errorf` with `%w`, except `SqlcTxManager`, which uses `eris`. Match the
+  code you are editing instead of unifying them.
 - `db` stores the transaction (`pgx.Tx` or `*sql.Tx`) on the context. Type
   assertions pulling it back out must use the comma-ok form and return
   `ErrNoTransaction` — a bare assertion panics on any context that did not

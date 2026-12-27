@@ -9,7 +9,6 @@ import (
 )
 
 type withTxFn[Q any] func(*sql.Tx) Q
-type txCallback[Q any] func(ctx context.Context, q Q) error
 
 type SqlcTxManager[Q any] struct {
 	db     *sql.DB
@@ -20,8 +19,14 @@ func NewSqlcTxManager[Q any](db *sql.DB, withTx withTxFn[Q]) *SqlcTxManager[Q] {
 	return &SqlcTxManager[Q]{db: db, withTx: withTx}
 }
 
-func (m *SqlcTxManager[Q]) Transactional(ctx context.Context, fn txCallback[Q], opts ...TxOption) error {
-	cfg := sql.TxOptions{}
+func (m *SqlcTxManager[Q]) Transactional(
+	ctx context.Context,
+	fn func(ctx context.Context, q Q) error,
+	opts ...TxOption,
+) error {
+	cfg := sql.TxOptions{
+		Isolation: sql.LevelSerializable,
+	}
 	for _, opt := range opts {
 		opt(&cfg)
 	}

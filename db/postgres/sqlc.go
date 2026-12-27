@@ -18,10 +18,14 @@ func NewSqlcTxManager[Q any](db *pgxpool.Pool, withTx func(pgx.Tx) Q) *SqlcTxMan
 	return &SqlcTxManager[Q]{db: db, withTx: withTx}
 }
 
-type txCallback[Q any] func(ctx context.Context, q Q) error
-
-func (m *SqlcTxManager[Q]) Transactional(ctx context.Context, fn txCallback[Q], opts ...TxOption) error {
-	cfg := pgx.TxOptions{}
+func (m *SqlcTxManager[Q]) Transactional(
+	ctx context.Context,
+	fn func(ctx context.Context, q Q) error,
+	opts ...TxOption,
+) error {
+	cfg := pgx.TxOptions{
+		IsoLevel: pgx.Serializable,
+	}
 	for _, opt := range opts {
 		opt(&cfg)
 	}

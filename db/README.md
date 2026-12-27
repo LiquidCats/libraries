@@ -69,8 +69,7 @@ configuration.
 
 Add options after the callback. An option has an effect on one call only.
 
-- `postgres.WithIsoLevel` sets the isolation level. If you do not use it, Postgres uses the default
-  level of the database. This is different from `TxManager`, where the default is serializable.
+- `postgres.WithIsoLevel` sets the isolation level. The default level is serializable.
 - `sqlite.WithReadOnly` starts a read-only transaction. See [sqlite notes](#sqlite-notes) for its
   limits.
 
@@ -106,6 +105,21 @@ type Queries struct {
 mgr := postgres.NewSqlcTxManager(pool, func(tx pgx.Tx) *Queries {
 	return &Queries{Users: users.New(tx), Orders: orders.New(tx)}
 })
+```
+
+### Mocks
+
+To replace the manager in the tests of your service, write an interface with the `Transactional`
+method:
+
+```go
+type OrderTransactor interface {
+	Transactional(
+		ctx context.Context,
+		fn func(ctx context.Context, q *orders.Queries) error,
+		opts ...postgres.TxOption,
+	) error
+}
 ```
 
 ## Transactions in the context

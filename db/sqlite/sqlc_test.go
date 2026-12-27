@@ -11,6 +11,13 @@ import (
 
 var errCallback = errors.New("callback failed")
 
+// transactor is what a consumer would declare to mock the manager.
+type transactor interface {
+	Transactional(ctx context.Context, fn func(ctx context.Context, q *queries) error, opts ...sqlite.TxOption) error
+}
+
+var _ transactor = (*sqlite.SqlcTxManager[*queries])(nil)
+
 // queries stands in for a generated sqlc Queries type.
 type queries struct{ tx *sql.Tx }
 

@@ -22,6 +22,13 @@ const serializationFailure = "40001"
 
 var errCallback = errors.New("callback failed")
 
+// transactor is what a consumer would declare to mock the manager.
+type transactor interface {
+	Transactional(ctx context.Context, fn func(ctx context.Context, q *queries) error, opts ...postgres.TxOption) error
+}
+
+var _ transactor = (*postgres.SqlcTxManager[*queries])(nil)
+
 // queries stands in for a generated sqlc Queries type.
 type queries struct{ tx pgx.Tx }
 
@@ -145,12 +152,12 @@ func TestSqlcTransactional(t *testing.T) {
 		opts  []postgres.TxOption
 		want  []string
 	}{
-		{name: "commit", want: []string{"begin", "commit"}},
-		{name: "callback error rolls back", fnErr: errCallback, want: []string{"begin", "rollback"}},
+		{name: "commit", want: []string{"begin isolation level serializable", "commit"}},
+		{name: "callback error rolls back", fnErr: errCallback, want: []string{"begin isolation level serializable", "rollback"}},
 		{
 			name: "isolation level",
-			opts: []postgres.TxOption{postgres.WithIsoLevel(pgx.Serializable)},
-			want: []string{"begin isolation level serializable", "commit"},
+			opts: []postgres.TxOption{postgres.WithIsoLevel(pgx.RepeatableRead)},
+			want: []string{"begin isolation level repeatable read", "commit"},
 		},
 	}
 
@@ -181,8 +188,8 @@ func TestSqlcTransactionalServerError(t *testing.T) {
 		wantRun bool
 		want    []string
 	}{
-		{failOn: "begin", wantRun: false, want: []string{"begin"}},
-		{failOn: "commit", wantRun: true, want: []string{"begin", "commit"}},
+		{failOn: "begin", wantRun: false, want: []string{"begin isolation level serializable"}},
+		{failOn: "commit", wantRun: true, want: []string{"begin isolation level serializable", "commit"}},
 	}
 
 	for _, tt := range tests {
@@ -226,7 +233,7 @@ func TestSqlcTransactionalPanicRollsBack(t *testing.T) {
 		})
 	}()
 
-	assertStatements(t, server, pool, "begin", "rollback")
+	assertStatements(t, server, pool, "begin isolation level serializable", "rollback")
 }
 
 func TestSqlcTransactionalRollbackErrorKeepsCallbackError(t *testing.T) {

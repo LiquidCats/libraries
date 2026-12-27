@@ -210,7 +210,7 @@ mgr := postgres.NewSqlcTxManager(pool, orders.New(pool).WithTx) // orders is a s
 
 err = mgr.Transactional(ctx, func(ctx context.Context, q *orders.Queries) error {
     return q.InsertOrder(ctx, order)
-}, postgres.WithIsoLevel(pgx.Serializable))
+}, postgres.WithIsoLevel(pgx.RepeatableRead)) // default: serializable
 ```
 
 See [`db/README.md`](db/README.md#sqlc-queries-in-a-transaction) for isolation

@@ -12,6 +12,7 @@ no umbrella module.
 | [`jsonrpc`](jsonrpc) | `github.com/LiquidCats/libraries/jsonrpc/v2` | Generic JSON-RPC 2.0 client over a tuned `http.Client`. |
 | [`db`](db) | `github.com/LiquidCats/libraries/db/v3` | Postgres and sqlite transaction managers and `io/fs` migration runners. |
 | [`cfg`](cfg) | `github.com/LiquidCats/libraries/cfg` | Load a config struct from env vars (`envconfig`) and an optional YAML file. |
+| [`logger`](logger) | `github.com/LiquidCats/libraries/logger` | One `Logger` interface with typed fields, backed by zerolog or `log/slog`. |
 | [`evm-lib`](evm-lib) | `github.com/LiquidCats/libraries/evm-lib` | Decode EVM transaction calldata into value transfers, no ABI or node required. |
 | [`utxo-lib`](utxo-lib) | `github.com/LiquidCats/libraries/utxo-lib` | Bitcoin network parameters (magic bytes, address prefixes). |
 

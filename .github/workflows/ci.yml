@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        module: [evm-lib, graceful, observer, utxo-lib, workers, jsonrpc, db]
+        module: [evm-lib, graceful, observer, utxo-lib, workers, jsonrpc, db, clock]
         go: ["1.27"]
     steps:
       - uses: actions/checkout@v4
@@ -44,7 +44,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        module: [evm-lib, graceful, observer, utxo-lib, workers, jsonrpc, db]
+        module: [evm-lib, graceful, observer, utxo-lib, workers, jsonrpc, db, clock]
     steps:
       - uses: actions/checkout@v4
 
